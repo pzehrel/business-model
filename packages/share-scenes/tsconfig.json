@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@pzehrel/share-scenes": ["./src/index.ts"]
+    }
+  },
+  "include": [
+    "src",
+    "test",
+    "examples",
+    "tsdown.config.ts"
+  ]
+}
