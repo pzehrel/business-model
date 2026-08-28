@@ -13,7 +13,15 @@ function expectSingle(values: readonly string[], typeName: string): string {
   return values[0]!
 }
 
-/** Creates a runtime-identifiable field codec and validates its contract. */
+/**
+ * Creates and freezes a runtime-identifiable field codec from reversible serialization behavior.
+ * The supplied functions remain the authoritative wire-format implementation.
+ *
+ * @typeParam T - Business value represented by the codec.
+ * @param definition - Serialization and parsing operations for the business value.
+ * @returns A frozen codec carrying the validated operations and runtime marker.
+ * @throws `TypeError` when the definition is not an object or omits either codec function.
+ */
 export function defineFieldCodec<T>(definition: FieldCodecDefinition<T>): FieldCodec<T> {
   if (typeof definition !== 'object' || definition === null) {
     throw new TypeError('Field codec definition must be an object')
@@ -48,6 +56,10 @@ export class FieldCodecError extends Error {
   }
 }
 
+/**
+ * Codec for one string parameter value. Empty strings are supported; repeated values are rejected
+ * during parsing.
+ */
 export const stringCodec = defineFieldCodec<string>({
   serialize(value) {
     if (typeof value !== 'string') {
@@ -60,6 +72,10 @@ export const stringCodec = defineFieldCodec<string>({
   },
 })
 
+/**
+ * Codec for finite JavaScript numbers. It serializes with `String()` and rejects empty, non-numeric,
+ * infinite, and `NaN` input during parsing.
+ */
 export const numberCodec = defineFieldCodec<number>({
   serialize(value) {
     if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -80,6 +96,7 @@ export const numberCodec = defineFieldCodec<number>({
   },
 })
 
+/** Codec for one `bigint`, using the integer text accepted and emitted by `BigInt()`. */
 export const bigintCodec = defineFieldCodec<bigint>({
   serialize(value) {
     if (typeof value !== 'bigint') {
@@ -98,6 +115,13 @@ export const bigintCodec = defineFieldCodec<bigint>({
   },
 })
 
+/**
+ * Creates a Boolean codec with exact, case-sensitive wire values.
+ *
+ * @param options - Optional true and false wire text; defaults to `true` and `false`.
+ * @returns A codec that maps Boolean values only to the configured text pair.
+ * @throws `TypeError` when either value is not a string or the true and false values are identical.
+ */
 export function booleanCodec(options: BooleanCodecOptions = {}): FieldCodec<boolean> {
   const trueValue = options.trueValue ?? 'true'
   const falseValue = options.falseValue ?? 'false'
@@ -123,10 +147,26 @@ export function booleanCodec(options: BooleanCodecOptions = {}): FieldCodec<bool
   })
 }
 
-/** Creates a codec for a non-empty set of allowed string literals. */
+/**
+ * Creates a codec for a non-empty tuple of unique strings while preserving their literal union.
+ * Both serialization and parsing reject strings outside the captured allowed set.
+ *
+ * @typeParam T - Non-empty tuple whose string literals form the business value union.
+ * @param values - Unique allowed wire values captured when the codec is created.
+ * @returns A codec restricted to the tuple's string-literal union.
+ * @throws `TypeError` when the tuple is empty, contains non-string values, or contains duplicates.
+ */
 export function enumCodec<const T extends readonly [string, ...string[]]>(
   values: T,
 ): FieldCodec<T[number]>
+/**
+ * Creates the same validated enum codec from a dynamically typed string array; the result type is
+ * `string` because a literal union cannot be inferred from this overload.
+ *
+ * @param values - Non-empty array of unique allowed wire values captured by the codec.
+ * @returns A string codec that rejects values outside the captured allowed set.
+ * @throws `TypeError` when the array is empty, contains non-string values, or contains duplicates.
+ */
 export function enumCodec(values: readonly string[]): FieldCodec<string>
 export function enumCodec(values: readonly string[]): FieldCodec<string> {
   if (!Array.isArray(values) || values.length === 0) {
@@ -168,6 +208,17 @@ function serializeOne<T>(codec: FieldCodec<T>, value: T): string {
   throw new TypeError('Array item codec must serialize each item to exactly one string')
 }
 
+/**
+ * Creates an array codec from an item codec. By default each item is written as a repeated URL
+ * parameter; `separator` switches to one delimited value. Empty arrays use one empty value, while
+ * empty serialized items and ambiguous delimiter-containing items are rejected.
+ *
+ * @typeParam T - Business value represented by each array item.
+ * @param itemCodec - Codec that must map each item to exactly one non-empty string.
+ * @param options - Optional serialization mode; omission writes repeated URL parameters.
+ * @returns A codec for readonly arrays of item values.
+ * @throws `TypeError` when the item codec or configured separator is invalid.
+ */
 export function arrayCodec<T>(
   itemCodec: FieldCodec<T>,
   options: ArrayCodecOptions = {},
@@ -212,6 +263,16 @@ export function arrayCodec<T>(
   })
 }
 
+/**
+ * Creates a JSON codec for values supported by `JSON.stringify()` and `JSON.parse()`.
+ *
+ * The generic type is a compile-time assertion only: parsing performs no schema or domain
+ * validation. Circular structures, `bigint`, and values that stringify to `undefined` fail during
+ * serialization.
+ *
+ * @typeParam T - Expected JSON-compatible business value; no runtime schema check is added.
+ * @returns A codec using `JSON.stringify()` and `JSON.parse()` for one parameter value.
+ */
 export function jsonCodec<T>(): FieldCodec<T> {
   return defineFieldCodec<T>({
     serialize(value) {
@@ -227,7 +288,51 @@ export function jsonCodec<T>(): FieldCodec<T> {
   })
 }
 
-export const codecs = Object.freeze({
+interface BuiltInCodecs {
+  /** The built-in single-string codec. */
+  readonly string: typeof stringCodec
+  /** The built-in finite-number codec. */
+  readonly number: typeof numberCodec
+  /** The built-in `bigint` codec. */
+  readonly bigint: typeof bigintCodec
+  /**
+   * Creates an exact Boolean wire-value codec.
+   *
+   * @param options - Optional true and false text; defaults to `true` and `false`.
+   * @returns A codec bound to the selected text pair.
+   * @throws `TypeError` when the text pair is invalid or ambiguous.
+   */
+  readonly boolean: typeof booleanCodec
+  /**
+   * Creates a validated string-enum codec while preserving tuple literals when available.
+   *
+   * @typeParam T - Non-empty literal tuple used to infer the allowed union when applicable.
+   * @param values - Non-empty array of unique allowed wire values.
+   * @returns A codec that rejects values outside the captured set.
+   * @throws `TypeError` when values are empty, non-string, or duplicated.
+   */
+  readonly enum: typeof enumCodec
+  /**
+   * Creates a repeated-parameter or delimited array codec.
+   *
+   * @typeParam T - Business value represented by each array item.
+   * @param itemCodec - Codec producing exactly one non-empty string per item.
+   * @param options - Optional separator configuration; omission uses repeated parameters.
+   * @returns A codec for readonly arrays of item values.
+   * @throws `TypeError` when the item codec or configured separator is invalid.
+   */
+  readonly array: typeof arrayCodec
+  /**
+   * Creates a JSON codec without runtime schema validation.
+   *
+   * @typeParam T - Expected JSON-compatible business value.
+   * @returns A codec using the platform JSON serializer and parser.
+   */
+  readonly json: typeof jsonCodec
+}
+
+/** Frozen namespace containing every built-in codec and codec factory. */
+export const codecs: Readonly<BuiltInCodecs> = Object.freeze({
   string: stringCodec,
   number: numberCodec,
   bigint: bigintCodec,

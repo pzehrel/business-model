@@ -44,7 +44,22 @@ function inputFailure<K extends PropertyKey>(cause: unknown): AnalyzeSceneResult
   return { ok: false, error }
 }
 
-/** Creates a validated registry for one shared-link scene protocol. */
+/**
+ * Creates a registry from a complete shared-link scene protocol. Configuration and static field
+ * tables are validated immediately; dynamic parameter, hash, predicate, and data factories execute
+ * only when their corresponding runtime operation is called.
+ *
+ * The returned registry owns its scene instances and their in-memory consumption state. Create one
+ * registry for each independently configured protocol lifetime.
+ *
+ * @typeParam T - Scene-definition map whose keys and inferred field types shape the registry.
+ * @typeParam RawDefaultParams - Static field table or factory providing shared search defaults.
+ * @param definitions - Complete scene-definition map to validate and compile.
+ * @param config - Optional registry-wide transport, default, privacy, and URL-source settings.
+ * @returns A validated registry with type-safe scene instances and registry-wide helpers.
+ * @throws `TypeError` when definitions or configuration are invalid, scene transport identifiers
+ * are duplicated, or static field declarations conflict.
+ */
 export function createShareScenes<
   T extends Record<string, AnySceneDef>,
   RawDefaultParams extends DefaultParamsDefinition | NoParams = NoParams,
