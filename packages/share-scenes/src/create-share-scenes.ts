@@ -50,15 +50,16 @@ function inputFailure<K extends PropertyKey>(cause: unknown): AnalyzeSceneResult
  * only when their corresponding runtime operation is called.
  *
  * The returned registry owns its scene instances and their in-memory consumption state. Create one
- * registry for each independently configured protocol lifetime.
+ * registry for each independently configured protocol lifetime. Definition keys and inferred field
+ * types shape the registry; shared defaults remain part of every scene's build contract.
  *
- * @typeParam T - Scene-definition map whose keys and inferred field types shape the registry.
- * @typeParam RawDefaultParams - Static field table or factory providing shared search defaults.
+ * Throws `TypeError` for invalid definitions or configuration, duplicate transport identifiers, or
+ * conflicting static fields.
+ *
  * @param definitions - Complete scene-definition map to validate and compile.
  * @param config - Optional registry-wide transport, default, privacy, and URL-source settings.
- * @returns A validated registry with type-safe scene instances and registry-wide helpers.
- * @throws `TypeError` when definitions or configuration are invalid, scene transport identifiers
- * are duplicated, or static field declarations conflict.
+ * @throws {TypeError} When definitions or configuration are invalid, transport identifiers are
+ * duplicated, or static fields conflict.
  */
 export function createShareScenes<
   T extends Record<string, AnySceneDef>,

@@ -13,67 +13,61 @@ export type SerializedFieldValue = string | readonly string[]
 
 /**
  * Defines reversible field-level conversion between business values and URL parameter strings.
- *
- * @typeParam T - Business value represented by this codec.
+ * `T` is the business value represented by the codec.
  */
 export interface FieldCodec<T> {
   /** Runtime marker created by `defineFieldCodec()`. */
   readonly __fieldCodec: true
   /**
    * Converts one non-nullish business value into one value or repeated parameter values.
+   * Throws when the value cannot be represented by this codec.
    *
    * @param value - Business value to encode; field handling removes nullish values before this call.
    * @returns Raw parameter text that the URL layer will percent-encode and append.
-   * @throws `Error` when the value cannot be represented by this codec.
+   * @throws When the value cannot be represented by this codec.
    */
   serialize(value: T): SerializedFieldValue
   /**
    * Converts every decoded URL value for one field back into a business value.
+   * Throws when the values do not satisfy this codec's wire format.
    *
    * @param values - Repeated values for one field after URL percent-decoding, in URL order.
    * @returns The business value represented by all supplied field values.
-   * @throws `Error` when the values do not satisfy this codec's wire format.
+   * @throws When the values do not satisfy this codec's wire format.
    */
   parse(values: readonly string[]): T
 }
 
 /**
  * User-supplied codec behavior accepted by `defineFieldCodec()`.
- *
- * @typeParam T - Business value serialized and parsed by the definition.
+ * `T` is the business value serialized and parsed by the definition.
  */
 export interface FieldCodecDefinition<T> {
   /**
    * Produces raw parameter text; URL percent-encoding is applied later by `URLSearchParams`.
+   * Throws when the value cannot be represented by this definition.
    *
    * @param value - Business value to serialize.
    * @returns One raw value or repeated raw values for the field.
-   * @throws `Error` when the value cannot be represented by this definition.
+   * @throws When the value cannot be represented by this definition.
    */
   serialize(value: T): SerializedFieldValue
   /**
    * Parses every repeated value collected for the field after URL percent-decoding.
+   * Throws when the wire values are invalid or ambiguous.
    *
    * @param values - All decoded values for one field, in URL order.
    * @returns The reconstructed business value.
-   * @throws `Error` when the wire values are invalid or ambiguous.
+   * @throws When the wire values are invalid or ambiguous.
    */
   parse(values: readonly string[]): T
 }
 
 /** Text used by the built-in boolean codec. */
 export interface BooleanCodecOptions {
-  /**
-   * Text emitted and accepted for `true`.
-   *
-   * @defaultValue `'true'`
-   */
+  /** Text emitted and accepted for `true`. Defaults to `'true'`. */
   readonly trueValue?: string
-  /**
-   * Text emitted and accepted for `false`.
-   *
-   * @defaultValue `'false'`
-   */
+  /** Text emitted and accepted for `false`. Defaults to `'false'`. */
   readonly falseValue?: string
 }
 
@@ -86,11 +80,7 @@ export interface ArrayCodecOptions {
   readonly separator?: string
 }
 
-/**
- * A required field declared with `field<T>()`.
- *
- * @typeParam T - Business value callers must provide.
- */
+/** A required field declared with `field<T>()`; `T` is the value callers must provide. */
 export interface RequiredField<T> {
   /** Internal declaration discriminator. */
   readonly __field: 'required'
@@ -100,11 +90,7 @@ export interface RequiredField<T> {
   readonly codec: FieldCodec<Exclude<T, null | undefined>>
 }
 
-/**
- * A field with a static default declared with `field(defaultValue)`.
- *
- * @typeParam T - Business value accepted from callers and represented by the default.
- */
+/** A field with a static default; `T` is both the caller value and default value type. */
 export interface OptionalField<T> {
   /** Internal declaration discriminator. */
   readonly __field: 'optional'
@@ -116,11 +102,7 @@ export interface OptionalField<T> {
   readonly codec: FieldCodec<Exclude<T, null | undefined>>
 }
 
-/**
- * A field whose default is recalculated for every URL build.
- *
- * @typeParam T - Business value returned by the factory and accepted from callers.
- */
+/** A field whose `T` value defaults from a factory recalculated for every URL build. */
 export interface LazyField<T> {
   /** Internal declaration discriminator. */
   readonly __field: 'lazy'
@@ -128,20 +110,17 @@ export interface LazyField<T> {
   readonly __type: T
   /**
    * Produces the field default for one URL build.
+   * Factory failures become a structured `buildUrl()` error for this parameter stage.
    *
    * @returns The current business value; nullish values remove the field.
-   * @throws Factory failures become a structured `buildUrl()` error for the field's parameter stage.
+   * @throws When the factory cannot produce the current default; `buildUrl()` captures the error.
    */
   readonly factory: () => T
   /** Codec used for non-nullish values during construction and decoding. */
   readonly codec: FieldCodec<Exclude<T, null | undefined>>
 }
 
-/**
- * Any supported URL field declaration.
- *
- * @typeParam T - Business value represented by the declaration.
- */
+/** Any supported URL field declaration for business value `T`. */
 export type AnyField<T = unknown> = RequiredField<T> | OptionalField<T> | LazyField<T>
 
 /** Object form accepted by `params`, `hashParams`, and `defaultParams`. */
@@ -149,17 +128,15 @@ export type FieldDefMap = Record<string, AnyField>
 
 /**
  * Shared search defaults, either declared fields or a synchronous snapshot factory.
+ * The factory produces one snapshot per build; failures become `defaultParams` build errors.
  *
- * @returns The factory form returns one shared parameter snapshot for the current URL build.
- * @throws Factory failures become a `buildUrl()` failure at the `defaultParams` stage.
+ * @throws The factory may throw; `buildUrl()` captures the error in its failure result.
  */
 export type DefaultParamsDefinition = FieldDefMap | (() => Record<string, unknown>)
 
 /**
  * Transport, parameter, routing, and matching configuration shared by all scene definitions.
- *
- * @typeParam P - Business search-parameter object visible to the hash factory.
- * @typeParam HP - Business hash-query parameter object visible to the hash factory.
+ * `P` and `HP` are the search and hash-query business values visible to the hash factory.
  */
 interface ShareSceneBaseConfig<P, HP> {
   /** Stable transport identifier. Omit it to derive one from the scene key. */
@@ -168,50 +145,50 @@ interface ShareSceneBaseConfig<P, HP> {
   scenePosition?: 'search' | 'hash'
   /**
    * Search parameter declarations or a synchronous build-time factory.
+   * The factory runs once per build; failures become `params` build errors.
    *
    * @returns The factory form returns one search-parameter snapshot for the current URL build.
-   * @throws Factory failures are returned by `buildUrl()` at the `params` stage.
+   * @throws The factory may throw; `buildUrl()` captures the error as a `params` failure.
    */
   params?: FieldDefMap | (() => P)
   /**
    * Hash-query parameter declarations or a synchronous build-time factory.
+   * The factory runs once per build; failures become `hashParams` build errors.
    *
    * @returns The factory form returns one hash-query parameter snapshot for the current URL build.
-   * @throws Factory failures are returned by `buildUrl()` at the `hashParams` stage.
+   * @throws The factory may throw; `buildUrl()` captures the error as a `hashParams` failure.
    */
   hashParams?: FieldDefMap | (() => HP)
   /**
    * Static hash route or synchronous route factory evaluated after parameter defaults and overrides.
+   * Factory failures become `hash` build errors.
    *
    * @param params - Final search values available to the dynamic factory.
    * @param hashParams - Final hash-query values available to the dynamic factory.
    * @returns The dynamic factory returns a hash path with an optional query string.
-   * @throws Factory failures are returned by `buildUrl()` at the `hash` stage.
+   * @throws The dynamic factory may throw; `buildUrl()` captures the error as a `hash` failure.
    */
   hash?: string | ((params: P, hashParams: HP) => string)
   /**
-   * Runtime feature gate used only while matching incoming URLs.
+   * Runtime feature gate used only while matching incoming URLs. Predicate failures are reported by
+   * `analyze()` and `decode()`; `match()` and `is()` convert them to `false`.
    *
-   * @returns The predicate form returns whether this scene may match the current input.
-   * @throws Predicate failures are exposed by `analyze()` or `decode()` at the `when` stage; the
-   * convenience `match()` and `is()` methods convert them to `false`.
+   * @throws The predicate may throw; diagnostic APIs capture the error and Boolean APIs return false.
    */
   when?: boolean | (() => boolean)
   /**
-   * Custom matcher that replaces transport-identifier matching for this scene.
+   * Custom matcher that replaces transport-identifier matching for this scene. Matcher failures are
+   * reported by `analyze()` and `decode()`; `match()` and `is()` convert them to `false`.
    *
    * @param allParams - Last-value search and hash-query parameters, with hash values taking priority.
-   * @returns Whether the incoming URL belongs to this scene.
-   * @throws Matcher failures are exposed by `analyze()` or `decode()` at the `match` stage; the
-   * convenience `match()` and `is()` methods convert them to `false`.
+   * @throws The matcher may throw; diagnostic APIs capture the error and Boolean APIs return false.
    */
   match?: (allParams: Readonly<Record<string, string>>) => boolean
 }
 
 /**
  * Mutually exclusive static or dynamically produced metadata for one scene.
- *
- * @typeParam D - Metadata returned by the scene data APIs.
+ * `D` is the metadata returned by the scene data APIs.
  */
 type ShareSceneDataConfig<D>
   = | {
@@ -225,9 +202,10 @@ type ShareSceneDataConfig<D>
       data?: never
       /**
        * Synchronous metadata factory executed on every `getData()` or `tryGetData()` call.
+       * `getData()` propagates failures; `tryGetData()` returns them in its error branch.
        *
        * @returns Fresh metadata for the current read.
-       * @throws `getData()` propagates the original failure; `tryGetData()` returns its error branch.
+       * @throws The original metadata-production error; `tryGetData()` captures it.
        */
       dataFactory: () => D
     }
@@ -235,10 +213,7 @@ type ShareSceneDataConfig<D>
 /**
  * Configuration for one URL scene, including its transport identity, declared parameters,
  * matching policy, optional hash route, and metadata.
- *
- * @typeParam P - Search-parameter object returned by a parameter factory.
- * @typeParam HP - Hash-query parameter object returned by a parameter factory.
- * @typeParam D - Static or dynamically produced scene metadata.
+ * `P` and `HP` describe search and hash-query factory values; `D` is scene metadata.
  */
 export type ShareSceneConfig<P = NoParams, HP = NoParams, D = undefined>
   = ShareSceneBaseConfig<P, HP> & ShareSceneDataConfig<D>
@@ -247,24 +222,22 @@ export type ShareSceneConfig<P = NoParams, HP = NoParams, D = undefined>
 export interface AnySceneDef {
   /** Stable transport identifier; the scene key is used when omitted. */
   readonly scene?: string
-  /**
-   * Location of the transport identifier.
-   *
-   * @defaultValue `'search'`
-   */
+  /** Location of the transport identifier. Defaults to search. */
   readonly scenePosition?: 'search' | 'hash'
   /**
    * Search field table or synchronous build-time parameter factory.
+   * The factory runs once per build; failures become `params` build errors.
    *
    * @returns The factory form returns one parameter snapshot for the current URL build.
-   * @throws Factory failures become a `buildUrl()` failure at the `params` stage.
+   * @throws The factory may throw; `buildUrl()` captures the error as a `params` failure.
    */
   readonly params?: FieldDefMap | (() => Record<string, unknown>)
   /**
    * Hash-query field table or synchronous build-time parameter factory.
+   * The factory runs once per build; failures become `hashParams` build errors.
    *
    * @returns The factory form returns one parameter snapshot for the current URL build.
-   * @throws Factory failures become a `buildUrl()` failure at the `hashParams` stage.
+   * @throws The factory may throw; `buildUrl()` captures the error as a `hashParams` failure.
    */
   readonly hashParams?: FieldDefMap | (() => Record<string, unknown>)
   /** Static hash route or synchronous route factory. */
@@ -273,40 +246,33 @@ export interface AnySceneDef {
   readonly data?: unknown
   /**
    * Dynamic scene metadata, mutually exclusive with `data`.
+   * `getData()` propagates failures; `tryGetData()` returns them in its error branch.
    *
    * @returns Metadata for the current `getData()` or `tryGetData()` call.
-   * @throws `getData()` propagates failures; `tryGetData()` returns them in its error branch.
+   * @throws The original metadata-production error; `tryGetData()` captures it.
    */
   readonly dataFactory?: () => unknown
   /**
-   * Boolean or synchronous predicate that disables matching when false.
+   * Boolean or synchronous predicate that disables matching when false. Predicate failures are
+   * exposed by diagnostic APIs at the `when` stage.
    *
-   * @returns The predicate form returns whether this scene may match.
-   * @throws Predicate failures are exposed by diagnostic APIs at the `when` stage.
+   * @throws The predicate may throw; diagnostic APIs capture the error and Boolean APIs return false.
    */
   readonly when?: boolean | (() => boolean)
   /**
-   * Custom matcher that replaces transport-identifier matching.
+   * Custom matcher that replaces transport-identifier matching. Matcher failures are exposed by
+   * diagnostic APIs at the `match` stage.
    *
    * @param allParams - Last-value search and hash-query parameters, with hash taking priority.
-   * @returns Whether the incoming URL belongs to this scene.
-   * @throws Matcher failures are exposed by diagnostic APIs at the `match` stage.
+   * @throws The matcher may throw; diagnostic APIs capture the error and Boolean APIs return false.
    */
   readonly match?: (allParams: Readonly<Record<string, string>>) => boolean
 }
 
-/**
- * Extracts the business value type carried by a field declaration.
- *
- * @typeParam F - Field declaration whose business value is selected.
- */
+/** Extracts the business value type carried by field declaration `F`. */
 export type FieldValue<F> = F extends AnyField<infer V> ? V : never
 
-/**
- * Resolves a static field table or parameter factory to its business parameter object type.
- *
- * @typeParam D - Static field table or synchronous parameter factory.
- */
+/** Resolves field table or factory `D` to its business parameter object type. */
 export type ExtractParamType<D>
   = D extends (...args: never[]) => infer R
     ? R
@@ -314,36 +280,16 @@ export type ExtractParamType<D>
       ? { [K in keyof D]: FieldValue<D[K]> }
       : NoParams
 
-/**
- * Infers decoded search parameters from a scene definition.
- *
- * @typeParam D - Scene definition whose search parameters are inferred.
- */
+/** Infers decoded search parameters from scene definition `D`. */
 export type InferParams<D> = D extends { params: infer P } ? ExtractParamType<P> : NoParams
-/**
- * Infers decoded hash-query parameters from a scene definition.
- *
- * @typeParam D - Scene definition whose hash-query parameters are inferred.
- */
+/** Infers decoded hash-query parameters from scene definition `D`. */
 export type InferHashParams<D> = D extends { hashParams: infer P } ? ExtractParamType<P> : NoParams
-/**
- * Extracts the original search declaration.
- *
- * @typeParam D - Scene definition carrying the declaration.
- */
+/** Extracts the original search declaration from scene definition `D`. */
 export type InferRawParams<D> = D extends { params: infer P } ? P : NoParams
-/**
- * Extracts the original hash-query declaration.
- *
- * @typeParam D - Scene definition carrying the declaration.
- */
+/** Extracts the original hash-query declaration from scene definition `D`. */
 export type InferRawHashParams<D> = D extends { hashParams: infer P } ? P : NoParams
 
-/**
- * Infers static or factory-produced metadata from a scene definition.
- *
- * @typeParam D - Scene definition carrying static data or a data factory.
- */
+/** Infers static or factory-produced metadata from scene definition `D`. */
 export type InferSceneData<D>
   = D extends { dataFactory: (...args: never[]) => infer R }
     ? R
@@ -389,12 +335,8 @@ type HasRequired<Raw>
  *
  * Required static fields remain required, static and lazy defaults become optional overrides, and
  * scene fields take precedence over same-named shared defaults.
- *
- * @typeParam RawP - Original scene search declaration used to preserve required and optional keys.
- * @typeParam P - Resolved business search-parameter object.
- * @typeParam RawHP - Original hash-query declaration used to preserve required and optional keys.
- * @typeParam HP - Resolved business hash-query parameter object.
- * @typeParam RawDefaultParams - Original shared-default declaration merged into search parameters.
+ * Raw declarations preserve requiredness while `P` and `HP` supply resolved value shapes; shared
+ * defaults are merged into search parameters.
  */
 export type BuildParams<RawP, P, RawHP, HP, RawDefaultParams = NoParams>
   = Omit<
@@ -413,12 +355,8 @@ export interface BuildUrlOptions {
 /**
  * Positional arguments for `buildUrl()`. The parameter object is optional only when neither the
  * search nor hash field table contains a required field.
- *
- * @typeParam P - Resolved business search-parameter object.
- * @typeParam HP - Resolved business hash-query parameter object.
- * @typeParam RawP - Original scene search declaration controlling caller requiredness.
- * @typeParam RawHP - Original hash-query declaration controlling caller requiredness.
- * @typeParam RawDefaultParams - Original shared-default declaration available to callers.
+ * Raw declarations control caller requiredness; resolved search, hash-query, and shared-default
+ * values determine the parameter object shape.
  */
 export type BuildUrlArgs<
   P,
@@ -518,11 +456,7 @@ export interface SceneInfo {
   readonly allParamValues: Readonly<Record<string, readonly string[]>>
 }
 
-/**
- * Decoded values for a static field table; parameter factories remain runtime-shaped.
- *
- * @typeParam D - Field table or parameter definition whose decoded shape is inferred.
- */
+/** Decoded values inferred from field table `D`; parameter factories remain runtime-shaped. */
 export type DecodedParamValues<D>
   = [D] extends [NoParams]
     ? Readonly<Record<never, never>>
@@ -530,12 +464,7 @@ export type DecodedParamValues<D>
       ? Readonly<Partial<{ [K in keyof D]: FieldValue<D[K]> }>>
       : Readonly<Record<string, unknown>>
 
-/**
- * Decoded scene search fields merged with decoded shared-default fields.
- *
- * @typeParam RawP - Original scene search declaration.
- * @typeParam RawDefaultParams - Original shared-default declaration.
- */
+/** Decoded scene search fields merged with fields from the shared-default declaration. */
 export type DecodedSearchParamValues<RawP, RawDefaultParams>
   = DecodedParamValues<RawP> & DecodedParamValues<RawDefaultParams>
 
@@ -565,10 +494,7 @@ export interface SceneDecodeError {
 
 /**
  * Successfully decoded declared fields plus their untrusted raw URL representation.
- *
- * @typeParam RawP - Original scene search declaration used to infer decoded values.
- * @typeParam RawHP - Original hash-query declaration used to infer decoded values.
- * @typeParam RawDefaultParams - Original shared-default declaration merged into search values.
+ * Raw declarations determine the inferred search, hash-query, and shared-default value shapes.
  */
 export interface DecodedSceneInfo<RawP, RawHP, RawDefaultParams = NoParams> {
   /** Indicates successful matching and field decoding. */
@@ -583,10 +509,7 @@ export interface DecodedSceneInfo<RawP, RawHP, RawDefaultParams = NoParams> {
 
 /**
  * Result of matching and decoding one scene's declared fields.
- *
- * @typeParam RawP - Original scene search declaration used to infer decoded values.
- * @typeParam RawHP - Original hash-query declaration used to infer decoded values.
- * @typeParam RawDefaultParams - Original shared-default declaration merged into search values.
+ * Raw declarations determine the inferred search, hash-query, and shared-default value shapes.
  */
 export type SceneDecodeResult<RawP, RawHP, RawDefaultParams = NoParams>
   = | DecodedSceneInfo<RawP, RawHP, RawDefaultParams>
@@ -614,11 +537,7 @@ export interface ShareInputError {
   readonly sceneKey?: string
 }
 
-/**
- * Successful analysis of one incoming URL.
- *
- * @typeParam K - Registry scene-key union reported by matching results.
- */
+/** Successful analysis of one incoming URL, using registry key union `K` for match results. */
 export interface SceneAnalysis<K extends PropertyKey> {
   /** Indicates successful parsing and matcher evaluation. */
   readonly ok: true
@@ -646,11 +565,7 @@ export interface SceneAnalysis<K extends PropertyKey> {
   readonly allParamValues: Readonly<Record<string, readonly string[]>>
 }
 
-/**
- * Result of parsing an incoming URL and evaluating every registered scene matcher once.
- *
- * @typeParam K - Registry scene-key union reported by successful analysis.
- */
+/** Result of parsing a URL and evaluating every matcher, using `K` for registered scene keys. */
 export type AnalyzeSceneResult<K extends PropertyKey>
   = SceneAnalysis<K> | {
     /** Indicates URL resolution, parsing, or matcher failure. */
@@ -659,11 +574,7 @@ export type AnalyzeSceneResult<K extends PropertyKey>
     readonly error: ShareInputError
   }
 
-/**
- * Safe result for static or dynamic scene metadata.
- *
- * @typeParam D - Metadata value returned by the scene declaration.
- */
+/** Safe result for static or dynamic scene metadata value `D`. */
 export type SceneDataResult<D>
   = | {
       /** Indicates that static data or the data factory completed successfully. */
@@ -714,13 +625,8 @@ export interface RunOnceOptions {
 /**
  * Runtime operations scoped to one compiled scene. Consumption state belongs to this instance and
  * is held in memory for the lifetime of its registry.
- *
- * @typeParam P - Resolved business search-parameter object.
- * @typeParam HP - Resolved business hash-query parameter object.
- * @typeParam RawP - Original scene search declaration used for build and decode inference.
- * @typeParam RawHP - Original hash-query declaration used for build and decode inference.
- * @typeParam D - Static or dynamically produced scene metadata.
- * @typeParam RawDefaultParams - Original shared-default declaration merged into search parameters.
+ * Resolved parameter types drive build-time values, raw declarations preserve decode inference and
+ * requiredness, `D` is scene metadata, and shared defaults are merged into search parameters.
  */
 export interface ShareSceneInstance<
   P = NoParams,
@@ -764,10 +670,10 @@ export interface ShareSceneInstance<
    */
   decode: (url?: string | URL) => SceneDecodeResult<RawP, RawHP, RawDefaultParams>
   /**
-   * Reads static data or executes `dataFactory` on every call.
+   * Reads static data or executes `dataFactory` on every call. The original factory exception is
+   * propagated to the caller.
    *
-   * @returns The scene's static metadata or the current factory result.
-   * @throws The original exception thrown by `dataFactory`.
+   * @throws The original error thrown by `dataFactory`.
    */
   getData: () => D
   /**
@@ -800,9 +706,9 @@ export interface ShareSceneInstance<
   /**
    * Runs an async flow once for a key. Concurrent callers share the in-flight task, success consumes
    * the key, and failure leaves it retryable.
+   * A synchronous task exception or rejected promise rejects the returned promise; callers sharing
+   * that task observe the same rejection.
    *
-   * @remarks A synchronous task exception or rejected promise rejects the returned promise; callers
-   * sharing that task observe the same rejection.
    * @param task - Work to start only when the selected key is idle.
    * @param options - Optional business key used to isolate once-only state.
    * @returns Completion metadata, or a skipped result when the key was already consumed.
@@ -828,9 +734,7 @@ export interface ShareSceneInstance<
 
 /**
  * Maps each scene definition key to its fully inferred runtime scene instance.
- *
- * @typeParam T - Registry scene-definition map.
- * @typeParam RawDefaultParams - Original shared-default declaration applied to every scene.
+ * `T` supplies the scene map and `RawDefaultParams` applies shared defaults to every instance.
  */
 export type SceneInstanceMap<
   T extends Record<string, AnySceneDef>,
@@ -848,10 +752,7 @@ export type SceneInstanceMap<
 
 /**
  * Resolves the `buildUrl()` arguments for one key in a scene-definition map.
- *
- * @typeParam T - Registry scene-definition map.
- * @typeParam K - Scene key whose call signature is selected.
- * @typeParam RawDefaultParams - Original shared-default declaration available to the scene.
+ * `K` selects one definition from `T`; shared defaults remain available to that scene.
  */
 export type SceneBuildUrlArgs<
   T extends Record<string, AnySceneDef>,
@@ -868,9 +769,7 @@ export type SceneBuildUrlArgs<
 /**
  * Validated collection of compiled scenes. It owns the scene instances and their in-memory
  * consumption state, and provides registry-wide URL construction and analysis helpers.
- *
- * @typeParam T - Registry scene-definition map used to preserve keys and infer scene instances.
- * @typeParam RawDefaultParams - Original shared-default declaration applied to every scene.
+ * `T` preserves registry keys and inferred instances; shared defaults apply to every scene.
  */
 export interface SceneRegistry<
   T extends Record<string, AnySceneDef>,
@@ -882,8 +781,8 @@ export interface SceneRegistry<
   readonly sceneKeys: { readonly [K in keyof T]: K }
   /**
    * Builds a URL for a registry key with that scene's inferred parameter contract.
+   * The selected key determines the parameter contract.
    *
-   * @typeParam K - Scene key selecting the parameter and result contract.
    * @param sceneKey - Registered key of the scene to build.
    * @param args - Inferred scene parameters followed by optional construction options.
    * @returns Success with an absolute URL, a missing-required-field failure with a diagnostic URL,
@@ -940,17 +839,17 @@ export interface SceneRegistry<
 
 /**
  * Registry-wide transport, default-parameter, privacy, and environment configuration.
- *
- * @typeParam RawDefaultParams - Static field table or factory used for shared search defaults.
+ * `RawDefaultParams` preserves the shared field table or factory shape for build inference.
  */
 export interface ShareScenesConfig<RawDefaultParams = DefaultParamsDefinition> {
   /** URL parameter carrying the transport identifier. Defaults to `share_scene`. */
   sceneParamName?: string
   /**
    * Shared search defaults resolved for each build.
+   * Factory failures become `defaultParams` build errors.
    *
    * @returns The factory form returns one shared search-parameter snapshot for the current build.
-   * @throws Factory failures are returned by `buildUrl()` at the `defaultParams` stage.
+   * @throws The factory may throw; `buildUrl()` captures the error as a `defaultParams` failure.
    */
   defaultParams?: RawDefaultParams
   /** Fields removed from both search and hash after URL construction. */
@@ -960,9 +859,10 @@ export interface ShareScenesConfig<RawDefaultParams = DefaultParamsDefinition> {
   /**
    * Supplies a current absolute URL when an operation omits its URL or `baseUrl`. Browsers default
    * to `window.location.href`; SSR and tests should inject their own source.
+   * Provider failures become structured `location` or `baseUrl` failures in public results.
    *
    * @returns Absolute URL text or a `URL` object used as the operation input.
-   * @throws Provider failures become structured `location` or `baseUrl` failures in public results.
+   * @throws The provider may throw; public URL operations capture the error in their failure result.
    */
   getCurrentUrl?: () => string | URL
 }

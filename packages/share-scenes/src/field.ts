@@ -20,26 +20,19 @@ type WidenStringFieldValue<T extends string | null | undefined>
 /**
  * Declares a required string URL field. `buildUrl()` reports `requiredParams` and still returns the
  * incomplete diagnostic URL if runtime type escape leaves the field nullish or absent.
- *
- * @typeParam T - String business value accepted from callers; defaults to `string`.
- * @returns A required field declaration using the built-in string codec.
  */
 export function field<T extends string = string>(): RequiredField<T>
 /**
- * Declares a required URL field using an explicit codec for its business value and wire format.
+ * Declares a required URL field using an explicit codec; the codec determines its business value.
  *
- * @typeParam T - Business value represented by the supplied codec.
  * @param codec - Codec used to serialize caller values and parse incoming URL values.
- * @returns A required field declaration bound to the codec.
  */
 export function field<T>(codec: FieldCodec<T>): RequiredField<T>
 /**
  * Declares an optional string field with a static default. String literals are widened so callers
  * may provide any string; a nullish value removes the field from the constructed URL.
  *
- * @typeParam T - String or nullish default type retained by the declaration.
  * @param defaultValue - Value used when the caller omits the field.
- * @returns An optional field declaration using the built-in string codec.
  */
 export function field<T extends string | null | undefined>(
   defaultValue: T,
@@ -48,32 +41,27 @@ export function field<T extends string | null | undefined>(
  * Declares an optional finite-number field with a static, overridable default.
  *
  * @param defaultValue - Number used when the caller omits the field.
- * @returns An optional field declaration using the built-in finite-number codec.
  */
 export function field(defaultValue: number): OptionalField<number>
 /**
  * Declares an optional Boolean field using the default `true` and `false` wire text.
  *
  * @param defaultValue - Boolean used when the caller omits the field.
- * @returns An optional field declaration using the built-in Boolean codec.
  */
 export function field(defaultValue: boolean): OptionalField<boolean>
 /**
  * Declares an optional `bigint` field with a static, overridable default.
  *
  * @param defaultValue - Integer used when the caller omits the field.
- * @returns An optional field declaration using the built-in `bigint` codec.
  */
 export function field(defaultValue: bigint): OptionalField<bigint>
 /**
  * Declares an optional field with a static default and explicit codec. Nullish values remove the
- * field without invoking the codec; all other values use the codec in both directions.
+ * field without invoking the codec; all other values use the codec in both directions. The codec
+ * determines the non-nullish value type while the default retains any nullish state.
  *
- * @typeParam T - Non-nullish business value represented by the codec.
- * @typeParam D - Default type, including any retained nullish state.
  * @param defaultValue - Value used when the caller omits the field.
  * @param codec - Codec used for every non-nullish value.
- * @returns An optional field declaration preserving the codec value and nullish default types.
  */
 export function field<T, D extends T | null | undefined>(
   defaultValue: D,
@@ -110,23 +98,20 @@ export function field<T>(
 
 /**
  * Declares an optional string field whose default is synchronously recalculated for every
- * `buildUrl()` call. A nullish result removes the field.
+ * `buildUrl()` call. A nullish result removes the field. Throws `TypeError` if `factory` is invalid.
  *
- * @typeParam T - String or nullish value returned by the factory.
  * @param factory - Synchronous default producer invoked once per URL build.
- * @returns A lazy field declaration using the built-in string codec.
- * @throws `TypeError` when `factory` is not a function.
+ * @throws {TypeError} When `factory` is not a function.
  */
 export function lazyField<T extends string | null | undefined>(factory: () => T): LazyField<T>
 /**
  * Declares an optional field whose synchronous default factory runs for every `buildUrl()` call.
- * Nullish results remove the field; all other values use the explicit codec.
+ * Nullish results remove the field; all other values use the explicit codec. Throws `TypeError` if
+ * the factory or codec is invalid.
  *
- * @typeParam T - Business value returned by the factory and accepted from callers.
  * @param factory - Synchronous default producer invoked once per URL build.
  * @param codec - Codec used for each non-nullish factory or caller value.
- * @returns A lazy field declaration retaining the factory and codec.
- * @throws `TypeError` when the factory or codec is invalid.
+ * @throws {TypeError} When the factory or codec is invalid.
  */
 export function lazyField<T>(
   factory: () => T,

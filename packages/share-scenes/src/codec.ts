@@ -15,12 +15,12 @@ function expectSingle(values: readonly string[], typeName: string): string {
 
 /**
  * Creates and freezes a runtime-identifiable field codec from reversible serialization behavior.
- * The supplied functions remain the authoritative wire-format implementation.
+ * The supplied functions remain the authoritative wire-format implementation, and `T` is their
+ * business value. Throws `TypeError` when either required operation is missing.
  *
- * @typeParam T - Business value represented by the codec.
  * @param definition - Serialization and parsing operations for the business value.
  * @returns A frozen codec carrying the validated operations and runtime marker.
- * @throws `TypeError` when the definition is not an object or omits either codec function.
+ * @throws {TypeError} When the definition or either required operation is invalid.
  */
 export function defineFieldCodec<T>(definition: FieldCodecDefinition<T>): FieldCodec<T> {
   if (typeof definition !== 'object' || definition === null) {
@@ -116,11 +116,11 @@ export const bigintCodec = defineFieldCodec<bigint>({
 })
 
 /**
- * Creates a Boolean codec with exact, case-sensitive wire values.
+ * Creates a Boolean codec with exact, case-sensitive wire values. Throws `TypeError` when either
+ * value is not a string or the true and false values are identical.
  *
  * @param options - Optional true and false wire text; defaults to `true` and `false`.
- * @returns A codec that maps Boolean values only to the configured text pair.
- * @throws `TypeError` when either value is not a string or the true and false values are identical.
+ * @throws {TypeError} When either wire value is not a string or both values are identical.
  */
 export function booleanCodec(options: BooleanCodecOptions = {}): FieldCodec<boolean> {
   const trueValue = options.trueValue ?? 'true'
@@ -149,23 +149,22 @@ export function booleanCodec(options: BooleanCodecOptions = {}): FieldCodec<bool
 
 /**
  * Creates a codec for a non-empty tuple of unique strings while preserving their literal union.
- * Both serialization and parsing reject strings outside the captured allowed set.
+ * Both serialization and parsing reject strings outside the captured allowed set. Creation throws
+ * `TypeError` when values are empty, non-string, or duplicated.
  *
- * @typeParam T - Non-empty tuple whose string literals form the business value union.
  * @param values - Unique allowed wire values captured when the codec is created.
- * @returns A codec restricted to the tuple's string-literal union.
- * @throws `TypeError` when the tuple is empty, contains non-string values, or contains duplicates.
+ * @throws {TypeError} When the values are empty, contain a non-string, or contain duplicates.
  */
 export function enumCodec<const T extends readonly [string, ...string[]]>(
   values: T,
 ): FieldCodec<T[number]>
 /**
  * Creates the same validated enum codec from a dynamically typed string array; the result type is
- * `string` because a literal union cannot be inferred from this overload.
+ * `string` because a literal union cannot be inferred from this overload. Creation throws
+ * `TypeError` when values are empty, non-string, or duplicated.
  *
  * @param values - Non-empty array of unique allowed wire values captured by the codec.
- * @returns A string codec that rejects values outside the captured allowed set.
- * @throws `TypeError` when the array is empty, contains non-string values, or contains duplicates.
+ * @throws {TypeError} When the values are empty, contain a non-string, or contain duplicates.
  */
 export function enumCodec(values: readonly string[]): FieldCodec<string>
 export function enumCodec(values: readonly string[]): FieldCodec<string> {
@@ -211,13 +210,12 @@ function serializeOne<T>(codec: FieldCodec<T>, value: T): string {
 /**
  * Creates an array codec from an item codec. By default each item is written as a repeated URL
  * parameter; `separator` switches to one delimited value. Empty arrays use one empty value, while
- * empty serialized items and ambiguous delimiter-containing items are rejected.
+ * empty serialized items and ambiguous delimiter-containing items are rejected. Creation throws
+ * `TypeError` for an invalid item codec or separator.
  *
- * @typeParam T - Business value represented by each array item.
  * @param itemCodec - Codec that must map each item to exactly one non-empty string.
  * @param options - Optional serialization mode; omission writes repeated URL parameters.
- * @returns A codec for readonly arrays of item values.
- * @throws `TypeError` when the item codec or configured separator is invalid.
+ * @throws {TypeError} When the item codec or separator is invalid.
  */
 export function arrayCodec<T>(
   itemCodec: FieldCodec<T>,
@@ -270,8 +268,6 @@ export function arrayCodec<T>(
  * validation. Circular structures, `bigint`, and values that stringify to `undefined` fail during
  * serialization.
  *
- * @typeParam T - Expected JSON-compatible business value; no runtime schema check is added.
- * @returns A codec using `JSON.stringify()` and `JSON.parse()` for one parameter value.
  */
 export function jsonCodec<T>(): FieldCodec<T> {
   return defineFieldCodec<T>({
@@ -296,38 +292,30 @@ interface BuiltInCodecs {
   /** The built-in `bigint` codec. */
   readonly bigint: typeof bigintCodec
   /**
-   * Creates an exact Boolean wire-value codec.
+   * Creates an exact Boolean wire-value codec. Throws `TypeError` for invalid or ambiguous text.
    *
    * @param options - Optional true and false text; defaults to `true` and `false`.
-   * @returns A codec bound to the selected text pair.
-   * @throws `TypeError` when the text pair is invalid or ambiguous.
+   * @throws {TypeError} When either wire value is invalid or both values are identical.
    */
   readonly boolean: typeof booleanCodec
   /**
-   * Creates a validated string-enum codec while preserving tuple literals when available.
+   * Creates a validated string-enum codec. Tuple input preserves its literal union; invalid or
+   * duplicated values throw `TypeError`.
    *
-   * @typeParam T - Non-empty literal tuple used to infer the allowed union when applicable.
    * @param values - Non-empty array of unique allowed wire values.
-   * @returns A codec that rejects values outside the captured set.
-   * @throws `TypeError` when values are empty, non-string, or duplicated.
+   * @throws {TypeError} When the values are empty, contain a non-string, or contain duplicates.
    */
   readonly enum: typeof enumCodec
   /**
-   * Creates a repeated-parameter or delimited array codec.
+   * Creates a repeated-parameter or delimited array codec. Invalid codecs or separators throw
+   * `TypeError`; `T` is inferred from the item codec.
    *
-   * @typeParam T - Business value represented by each array item.
    * @param itemCodec - Codec producing exactly one non-empty string per item.
    * @param options - Optional separator configuration; omission uses repeated parameters.
-   * @returns A codec for readonly arrays of item values.
-   * @throws `TypeError` when the item codec or configured separator is invalid.
+   * @throws {TypeError} When the item codec or separator is invalid.
    */
   readonly array: typeof arrayCodec
-  /**
-   * Creates a JSON codec without runtime schema validation.
-   *
-   * @typeParam T - Expected JSON-compatible business value.
-   * @returns A codec using the platform JSON serializer and parser.
-   */
+  /** Creates a JSON codec for expected type `T` without runtime schema validation. */
   readonly json: typeof jsonCodec
 }
 
