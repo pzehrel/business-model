@@ -1,6 +1,6 @@
 {
   "name": "@pzehrel/share-scenes",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Type-safe URL scene registry for building, matching, analyzing, and consuming shared-link business flows",
   "type": "module",
   "sideEffects": false,
